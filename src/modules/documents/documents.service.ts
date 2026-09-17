@@ -39,9 +39,7 @@ export class DocumentsService {
 
     // Verificar se o arquivo pertence à mesma empresa
     if (companyId && file.companyId !== companyId) {
-      throw new BadRequestException(
-        'Arquivo não pertence à mesma empresa',
-      );
+      throw new BadRequestException('Arquivo não pertence à mesma empresa');
     }
 
     // Criar o documento
@@ -77,12 +75,7 @@ export class DocumentsService {
   /**
    * Lista documentos enviados pelo usuário
    */
-  async findSent(
-    senderId: string,
-    companyId?: string,
-    page = 1,
-    limit = 20,
-  ) {
+  async findSent(senderId: string, companyId?: string, page = 1, limit = 20) {
     const skip = (page - 1) * limit;
 
     const where: any = {
@@ -143,9 +136,9 @@ export class DocumentsService {
         DocumentRecipientType.HR,
         DocumentRecipientType.SUPERVISOR,
       ];
-    } else if (userRole === Roles.LOGISTICS) {
+    } else if (userRole === Roles.C2C) {
       recipientTypes = [DocumentRecipientType.SUPERVISOR];
-    } else if (userRole === Roles.COMERCIAL) {
+    } else if (userRole === Roles.FIELD_TEAM) {
       recipientTypes = [DocumentRecipientType.HR];
     } else {
       // Usuário sem permissão para receber documentos
@@ -236,9 +229,7 @@ export class DocumentsService {
 
     // Verificar se pertence à mesma empresa
     if (companyId && document.companyId !== companyId) {
-      throw new BadRequestException(
-        'Documento não pertence à mesma empresa',
-      );
+      throw new BadRequestException('Documento não pertence à mesma empresa');
     }
 
     return document;
@@ -415,14 +406,16 @@ export class DocumentsService {
         roles = [Roles.ADMIN, Roles.SYSTEM_ADMIN];
         break;
       case DocumentRecipientType.SUPERVISOR:
-        roles = [Roles.LOGISTICS, Roles.ADMIN, Roles.SYSTEM_ADMIN];
+        roles = [Roles.C2C, Roles.FIELD_TEAM, Roles.ADMIN, Roles.SYSTEM_ADMIN];
         break;
       case DocumentRecipientType.ADMIN:
         // ADMIN recebe documentos para ADMIN e SYSTEM_ADMIN
         roles = [Roles.ADMIN, Roles.SYSTEM_ADMIN];
         break;
       default:
-        this.logger.warn(`Tipo de destinatário não reconhecido: ${recipientType}`);
+        this.logger.warn(
+          `Tipo de destinatário não reconhecido: ${recipientType}`,
+        );
         return [];
     }
 

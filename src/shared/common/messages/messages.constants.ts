@@ -30,11 +30,15 @@ export const VALIDATION_MESSAGES = {
     EMAIL_INVALID: 'Email inválido',
     PASSWORD_WEAK:
       'A senha deve ter pelo menos 8 caracteres, incluindo uma letra maiúscula, uma minúscula, um número e um caractere especial',
+    PASSWORD_MISMATCH: 'As senhas não coincidem',
+    PASSWORD_SAME_AS_CURRENT:
+      'A nova senha não pode ser igual à senha atual do usuário',
     CPF_INVALID: 'CPF inválido',
     CNPJ_INVALID: 'CNPJ inválido',
     PHONE_INVALID: 'Telefone deve estar no formato brasileiro: (XX) XXXXX-XXXX',
     UUID_INVALID: 'ID inválido',
     FIELD_INVALID: 'Campo deve ser um texto',
+    IP_INVALID: 'IP inválido',
     BOOLEAN_INVALID: 'Valor deve ser um booleano',
     SLUG_INVALID: 'Slug pode conter apenas letras minúsculas, números e hífens',
     ENUM_INVALID: 'Valor inválido para o enum',
@@ -43,13 +47,17 @@ export const VALIDATION_MESSAGES = {
     DATE_INVALID: 'Data inválida',
     ARRAY_INVALID: 'Campo deve ser um array',
     OBJECT_INVALID: 'Campo deve ser um objeto',
+    HEX_COLOR_INVALID:
+      'Cor deve estar no formato hexadecimal #RGB ou #RRGGBB (ex.: #3b82f6)',
   },
 
   // Validações de unicidade
   UNIQUENESS: {
     FIELD_EXISTS: 'Este valor já está cadastrado',
-    EMAIL_EXISTS: 'Este email já está cadastrado no sistema',
-    LOGIN_EXISTS: 'Este login já está cadastrado no sistema',
+    EMAIL_EXISTS:
+      'Não foi possível criar o usuário: o e-mail informado já está cadastrado.',
+    LOGIN_EXISTS:
+      'Não foi possível criar o usuário: o login informado já está cadastrado.',
     CPF_EXISTS: 'Este CPF já está cadastrado no sistema',
     CNPJ_EXISTS: 'Este CNPJ já está cadastrado',
   },
@@ -209,7 +217,8 @@ export const LOG_MESSAGES = {
   // Logs de segurança
   SECURITY: {
     UNAUTHORIZED_ACCESS: 'Tentativa de acesso não autorizado',
-    RATE_LIMIT_EXCEEDED: 'Limite de taxa excedido',
+    RATE_LIMIT_EXCEEDED:
+      'Limite de requisições excedido. Tente novamente em alguns minutos.',
     SUSPICIOUS_ACTIVITY: 'Atividade suspeita detectada',
     PERMISSION_DENIED: 'Permissão negada',
   },
@@ -222,7 +231,8 @@ export const LOG_MESSAGES = {
 
 export const HISTORY_MESSAGES = {
   APPOINTMENT: {
-    CREATED: 'Agendamento criado para o cliente no sistema com o status {status}',
+    CREATED:
+      'Agendamento criado para o cliente no sistema com o status {status}',
     UPDATED: 'Agendamento atualizado para o cliente no sistema',
     DELETED: 'Agendamento deletado para o cliente no sistema',
   },
@@ -246,7 +256,7 @@ export const HISTORY_MESSAGES = {
 export const NOTIFICATION_MESSAGES = {
   // Notificações de usuário
   USER: {
-    WELCOME: 'Bem-vindo ao Departamento Estadual Rodovias!',
+    WELCOME: 'Bem-vindo ao Departamento de Estradas de Rodagem!',
     ACCOUNT_CREATED: 'Conta criada com sucesso',
     PROFILE_UPDATED: 'Perfil atualizado',
     PASSWORD_RESET: 'Redefinição de senha solicitada',

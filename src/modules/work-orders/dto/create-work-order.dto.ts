@@ -1,15 +1,20 @@
+import { Transform } from 'class-transformer';
 import {
+  ArrayUnique,
   IsEnum,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
-  IsDateString,
+  IsArray,
+  Matches,
+  ValidateIf,
 } from 'class-validator';
 import {
+  AssetType,
   WorkOrderPriority,
   WorkOrderStatus,
   WorkOrderType,
-  WorkOrderSlaStatus,
 } from '@prisma/client';
 import { IsCUID } from '../../../shared/validators';
 import { VALIDATION_MESSAGES } from '../../../shared/common/messages';
@@ -19,9 +24,6 @@ export class CreateWorkOrderDto {
   @IsCUID({ message: VALIDATION_MESSAGES.FORMAT.UUID_INVALID })
   companyId?: string;
 
-  @IsCUID({ message: VALIDATION_MESSAGES.FORMAT.UUID_INVALID })
-  assetId: string;
-
   @IsString({ message: VALIDATION_MESSAGES.REQUIRED.NAME })
   title: string;
 
@@ -29,10 +31,12 @@ export class CreateWorkOrderDto {
   @IsString({ message: VALIDATION_MESSAGES.FORMAT.FIELD_INVALID })
   description?: string;
 
+  @IsOptional()
+  @Transform(({ value }) => (value === '' ? undefined : value))
   @IsEnum(WorkOrderPriority, {
     message: VALIDATION_MESSAGES.FORMAT.ENUM_INVALID,
   })
-  priority: WorkOrderPriority;
+  priority?: WorkOrderPriority;
 
   @IsOptional()
   @IsEnum(WorkOrderStatus, {
@@ -45,22 +49,48 @@ export class CreateWorkOrderDto {
   })
   type: WorkOrderType;
 
-  @IsOptional()
+  @IsNotEmpty({ message: VALIDATION_MESSAGES.REQUIRED.FIELD })
+  @IsString({ message: VALIDATION_MESSAGES.FORMAT.FIELD_INVALID })
   @IsCUID({ message: VALIDATION_MESSAGES.FORMAT.UUID_INVALID })
-  assignedToUserId?: string;
+  locationId: string;
 
   @IsOptional()
-  @IsDateString({}, { message: VALIDATION_MESSAGES.FORMAT.FIELD_INVALID })
+  @IsArray({ message: VALIDATION_MESSAGES.FORMAT.FIELD_INVALID })
+  @ArrayUnique({ message: VALIDATION_MESSAGES.FORMAT.FIELD_INVALID })
+  @IsCUID({
+    each: true,
+    message: VALIDATION_MESSAGES.FORMAT.UUID_INVALID,
+  })
+  queueIds?: string[];
+
+  @ValidateIf(
+    (o: CreateWorkOrderDto) =>
+      o.type === WorkOrderType.GENERAL || o.type === WorkOrderType.PREVENTIVE,
+  )
+  @IsNotEmpty({ message: 'Prazo é obrigatório para OS Geral e Preventiva.' })
+  @Transform(({ value }) =>
+    value === '' || value === null ? undefined : value,
+  )
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'Prazo inválido. Use o formato AAAA-MM-DD (somente data).',
+  })
   dueDate?: string;
+
+  @IsOptional()
+  @IsEnum(AssetType, {
+    message: VALIDATION_MESSAGES.FORMAT.ENUM_INVALID,
+  })
+  equipmentType?: AssetType;
+
+  @IsOptional()
+  @IsCUID({ message: VALIDATION_MESSAGES.FORMAT.UUID_INVALID })
+  columnId?: string;
+
+  @IsOptional()
+  @IsCUID({ message: VALIDATION_MESSAGES.FORMAT.UUID_INVALID })
+  planningId?: string;
 
   @IsOptional()
   @IsInt({ message: VALIDATION_MESSAGES.FORMAT.FIELD_INVALID })
   slaDeadlineHours?: number;
-
-  @IsOptional()
-  @IsEnum(WorkOrderSlaStatus, {
-    message: VALIDATION_MESSAGES.FORMAT.ENUM_INVALID,
-  })
-  slaStatus?: WorkOrderSlaStatus;
 }
-

@@ -1,9 +1,5 @@
-import {
-  Module,
-  NestModule,
-  MiddlewareConsumer,
-  ValidationPipe,
-} from '@nestjs/common';
+import { IpLocationModule } from './modules/ip-locations/ip-location.module';
+import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_INTERCEPTOR, APP_PIPE, APP_FILTER } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -18,9 +14,10 @@ import { CompaniesModule } from './modules/companies/companies.module';
 // import { ShiftsModule } from './modules/shifts/shifts.module';
 // import { PostsModule } from './modules/posts/posts.module';
 // import { PatrolsModule } from './modules/patrols/patrols.module';
-// import { ReportsModule } from './modules/reports/reports.module';
+import { WorkOrderReportsModule } from './modules/reports/work-order-reports.module';
 
 import { RateLimitMiddleware } from './shared/common/middleware/rate-limit.middleware';
+import { GlobalValidationPipe } from './shared/common/pipes/global-validation.pipe';
 
 // modules globais
 import { PrometheusModule } from '@willsoto/nestjs-prometheus';
@@ -49,18 +46,14 @@ import {
 import { FilesModule } from './shared/files/files.module';
 import { DocumentsModule } from './modules/documents/documents.module';
 import { NotificationModule } from './modules/notifications/notification.module';
-import { ClientsModule } from './modules/clients/clients.module';
-import { PricesModule } from './modules/prices/prices.module';
-import { StockModule } from './modules/stock/stock.module';
-import { AppointmentsModule } from './modules/appointments/appointments.module';
-import { ContainersModule } from './modules/containers/containers.module';
-import { HRModule } from './modules/hr/hr.module';
 import { AssetsModule } from './modules/assets/assets.module';
-import { HighwaysModule } from './modules/highways/highways.module';
+import { RegionalsModule } from './modules/regionals/regionals.module';
+import { QueuesModule } from './modules/queues/queues.module';
+import { LocationsModule } from './modules/locations/locations.module';
 import { WorkOrdersModule } from './modules/work-orders/work-orders.module';
 import { OperationalDashboardModule } from './modules/operational-dashboard/operational-dashboard.module';
-// import { PanicEventsModule } from './modules/panic-events/panic-events.module';
-
+import { PlanningModule } from './modules/planning/planning.module';
+import { GlobalSearchModule } from './modules/global-search/global-search.module';
 //javascript es7
 
 @Module({
@@ -79,41 +72,27 @@ import { OperationalDashboardModule } from './modules/operational-dashboard/oper
     PrometheusModule.register(),
     AuthModule,
     UsersModule,
-    // VehiclesModule,
     CompaniesModule,
-    // ShiftsModule,
-    // PostsModule,
-    // PatrolsModule,
-    // ReportsModule,
     FilesModule,
     DocumentsModule,
     NotificationModule,
-    // PanicEventsModule,
-    ClientsModule,
-    PricesModule,
-    StockModule,
-    AppointmentsModule,
-    ContainersModule,
-    HRModule,
     AssetsModule,
-    HighwaysModule,
+    RegionalsModule,
+    QueuesModule,
+    LocationsModule,
     WorkOrdersModule,
     OperationalDashboardModule,
+    PlanningModule,
+    GlobalSearchModule,
+    WorkOrderReportsModule,
+    IpLocationModule,
   ],
   controllers: [AppController],
   providers: [
     AppService,
     {
       provide: APP_PIPE,
-      useFactory: () =>
-        new ValidationPipe({
-          whitelist: true,
-          forbidNonWhitelisted: true,
-          transform: true,
-          transformOptions: {
-            enableImplicitConversion: true,
-          },
-        }),
+      useClass: GlobalValidationPipe,
     },
     {
       provide: APP_INTERCEPTOR,
@@ -168,5 +147,3 @@ export class AppModule implements NestModule {
     consumer.apply(RateLimitMiddleware).forRoutes('*');
   }
 }
-
-//vai ficar num modulo

@@ -5,7 +5,7 @@ import { UserFactory } from '../factories/user.factory';
 import { UserRepository } from '../repositories/user.repository';
 import { UserValidator } from '../validators/user.validator';
 import { UserQueryService } from './user-query.service';
-import { PermissionType, Roles } from '@prisma/client';
+import { Roles } from '@prisma/client';
 import { UserPermissionService } from './user-permission.service';
 
 @Injectable()
@@ -22,28 +22,19 @@ export class GuardService extends BaseUserService {
       userValidator,
       userQueryService,
       userPermissionService,
-      Roles.DRIVER,
+      Roles.FIELD_TEAM,
     );
   }
 
-  //  Funcionalidades específicas (schema DEPARTAMENTO ESTADUAL DE RODOVIAS: mapeado para DRIVER)
+  //  Funcionalidades específicas (schema DEPARTAMENTO ESTADUAL DE RODOVIAS: mapeado para INSPETOR_VIA)
   async criarNovoGuard(dto: CreateGuardDto) {
-    this.userPermissionService.validarCriacaoDeUserComRole(Roles.DRIVER);
+    this.userPermissionService.validarCriacaoDeUserComRole(Roles.FIELD_TEAM);
 
-    // Valida se email é único
-    await this.validarSeEmailEhUnico(dto.email);
+    await this.validarUnicidadeParaCriacao(dto.email, dto.login);
 
     // Criação do usuário
     const userData = this.userFactory.criarGuard(dto);
     const user = await this.userRepository.criar(userData);
-    // Permission
-    if (dto.permissions) {
-      await this.userRepository.criarPermissaoDeVigilante({
-        userId: user.id,
-        permissionType: dto.permissions,
-      });
-    }
-
     return user;
   }
 }

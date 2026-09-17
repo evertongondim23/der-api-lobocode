@@ -25,10 +25,10 @@ import { DocumentStatus } from '@prisma/client';
 @UseGuards(AuthGuard, RoleByMethodGuard)
 @UseInterceptors(TenantInterceptor)
 @RoleByMethod({
-  GET: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.COMERCIAL, Roles.LOGISTICS, Roles.DRIVER],
-  POST: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.COMERCIAL, Roles.LOGISTICS, Roles.DRIVER],
-  PATCH: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.COMERCIAL, Roles.LOGISTICS],
-  DELETE: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.COMERCIAL, Roles.LOGISTICS],
+  GET: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C],
+  POST: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C],
+  PATCH: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C],
+  DELETE: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C],
 })
 export class DocumentsController {
   constructor(private readonly documentsService: DocumentsService) {}
@@ -74,10 +74,7 @@ export class DocumentsController {
   }
 
   @Get(':id')
-  async findOne(
-    @Param('id') id: string,
-    @CurrentUser() user: any,
-  ) {
+  async findOne(@Param('id') id: string, @CurrentUser() user: any) {
     return this.documentsService.findOne(id, user.id, user.companyId);
   }
 
@@ -110,10 +107,7 @@ export class DocumentsController {
   }
 
   @Delete(':id')
-  async remove(
-    @Param('id') id: string,
-    @CurrentUser() user: any,
-  ) {
+  async remove(@Param('id') id: string, @CurrentUser() user: any) {
     return this.documentsService.remove(id, user.id, user.companyId);
   }
 }

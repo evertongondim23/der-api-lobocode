@@ -21,114 +21,25 @@ datasource db {
 enum Roles {
   SYSTEM_ADMIN // Administrador da plataforma
   ADMIN // Admin geral - acesso total
-  COMERCIAL // Comercial - clientes, agendamentos, atendimentos
-  LOGISTICS // Logístico - agendamentos, containers, estoque
-  DRIVER // Motorista - ordens de serviço, recibos
+  FIELD_TEAM // Equipe de Campo - Fiscalização e relatórios de localidades (Técnico)
+  C2C // C2C - Centro de Controle e Comando
 }
 
 enum UserStatus {
   ACTIVE // Ativo
   INACTIVE // Inativo
   PENDING // Pendente
-  ON_LEAVE // Em férias
-  TERMINATED // Demitido
-}
-
-enum PermissionType {
-  CLIENTS // Clientes
-  APPOINTMENTS // Agendamentos
-  STOCK // Estoque
-  CONTAINERS // Containers
-  FINANCE // Financeiro
-  REPORTS // Relatórios
-  SERVICE // Atendimentos
-  HR // RH
-  ROUTES // Rotas
-  DRIVER // Motorista
 }
 
 // ===============================================
 // ENUMS - DOMÍNIO DEPARTAMENTO ESTADUAL DE RODOVIAS
 // ===============================================
 
-enum ClientStatus {
-  ACTIVE // Ativo
-  INACTIVE // Inativo
-}
-
-enum AppointmentStatus {
-  PENDING // Pendente
-  CONFIRMED // Confirmado
-  COLLECTED // Coletado
-  CANCELLED // Cancelado
-}
-
-enum ContainerType {
-  C20FT // 20ft
-  C40FT // 40ft
-  C40FTHC // 40ft HC
-  C45FTHC // 45ft HC
-}
-
-enum ContainerStatus {
-  PREPARATION // Preparação
-  SHIPPED // Enviado
-  IN_TRANSIT // Em trânsito
-  DELIVERED // Entregue
-  CANCELLED // Cancelado
-}
-
-enum TransactionType {
-  REVENUE // Receita
-  EXPENSE // Despesa
-}
-
-enum ProductType {
-  SMALL_BOX // Caixa Pequena
-  MEDIUM_BOX // Caixa Média
-  LARGE_BOX // Caixa Grande
-  PERSONALIZED_ITEM // Item Personalizado
-  TAPE_ADHESIVE // Fita Adesiva
-}
-
-enum UserContractType {
-  CLT // CLT
-  PJ // PJ
-  TEMPORARY // Temporário
-  INTERNSHIP // Estágio
-}
-
-enum DriverServiceOrderStatus {
-  PENDING // Pendente
-  IN_PROGRESS // Em andamento
-  COMPLETED // Concluída
-}
-
-enum LeadStatus {
-  NEW // Novo
-  QUALIFYING // Qualificando
-  QUOTE // Orçamento
-  NEGOTIATING // Negociando
-  CLOSED // Fechado
-  LOST // Perdido
-}
-
-enum LeadPriority {
-  high // Alta
-  medium // Média
-  low // Baixa
-}
-
-enum LeadConversationSender {
-  CLIENT // Cliente
-  BOT // Bot
-  AGENT // Atendente
-}
-
 enum AssetType {
   CAMERA // Câmera
-  SENSOR // Sensor
-  EQUIPMENT // Outro equipamento de campo
+  ATDB // ATDB
+  PMV // PMV
+  OTHER // Outro
 }
 
 enum AssetConnectionType {
@@ -150,7 +61,7 @@ enum AssetCriticality {
   CRITICAL
 }
 
-enum HighwayStatus {
+enum RegionalStatus {
   ACTIVE
   INACTIVE
 }
@@ -166,20 +77,37 @@ enum WorkOrderStatus {
   PENDING
   ASSIGNED
   IN_PROGRESS
+  PAUSED
   COMPLETED
+  COMPLETED_UNDER_REVIEW
   CANCELLED
 }
 
 enum WorkOrderType {
   PREVENTIVE
   CORRECTIVE
-  EMERGENCY
+  GENERAL
 }
 
 enum WorkOrderSlaStatus {
   OK
   WARNING
   OVERDUE
+}
+
+/// SLA de tempo útil acumulado — exclusivo para OS corretiva.
+enum WorkOrderCorrectiveSlaStatus {
+  IN_PROGRESS
+  PAUSED
+  NEAR_BREACH
+  BREACHED
+  COMPLETED_ON_TIME
+  COMPLETED_LATE
+}
+
+enum QueueStatus {
+  ACTIVE
+  INACTIVE
 }
 
 // ===============================================
@@ -221,9 +149,15 @@ enum NotificationTargetType {
   CUSTOM
 }
 
-enum StockMovementType {
-  ENTRY // Entrada
-  EXIT // Saída
+enum PlanningExecutionStatus {
+  PENDING
+  COMPLETED
+}
+
+// Registro de pausa ou retomada da OS (texto completo do motivo em `reason`).
+enum WorkOrderPauseHistoryEventType {
+  PAUSE
+  RESUME
 }
 
 // ===============================================
@@ -234,32 +168,31 @@ model Company {
   id           String  @id @default(cuid())
   name         String
   cnpj         String  @unique
-  website      String?
   address      String?
-  country      String?
   contactName  String?
   contactEmail String?
   contactPhone String?
 
-  users User[]
+  /// SLA corretiva: total em segundos (padrão 6h = 21600).
+  correctiveSlaDefaultSeconds Int    @default(21600)
+  correctiveSlaWindowStart    String @default("06:00")
+  correctiveSlaWindowEnd      String @default("18:00")
 
-  clients        Client[]
-  assets         Asset[]
-  highways       Highway[]
-  workOrders     WorkOrder[]
-  stock          Stock?
-  appointments   Appointment[]
-  containers     Container[]
-  transactions   Transaction[]
-  routes         Route[]
-  deliveryPrices DeliveryPrice[]
-  productPrices  ProductPrice[]
-  leads          Lead[]
+  users            User[]
+  assets           Asset[]
+  locations        Location[]
+  workOrders       WorkOrder[]
+  regionals        Regional[]
+  workOrderColumns WorkOrderColumn[]
+  plannings        Planning[]
+  ipLocations      IpLocation[]
+  fieldTeamMembers FieldTeamMember[]
 
   files              File[]              @relation("CompanyFiles")
   documents          Document[]          @relation("CompanyDocuments")
   notifications      Notification[]      @relation("CompanyNotifications")
   notificationGroups NotificationGroup[] @relation("CompanyNotificationGroups")
+  queues             Queue[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -275,69 +208,117 @@ model User {
   name           String
   email          String     @unique
   login          String     @unique
-  password       String?
+  password       String
   role           Roles
-  company        Company?   @relation(fields: [companyId], references: [id])
-  companyId      String?
+  function       String?
   profilePicture String?
-  registration   String?    @unique
   status         UserStatus @default(ACTIVE)
+  phone          String?
 
-  rg      String? @unique
-  cpf     String? @unique
-  phone   String?
-  address Json?
+  notificationEmail            Boolean @default(true)
+  notificationPushNotification Boolean @default(true)
+  activitiesNotification       Json?   @default("{\"assignments\": true, \"comments\": true, \"deadlines\": true, \"reports\": true }")
 
-  birthDate       DateTime?   @db.Date
-  hireDate        DateTime?   @db.Date
-  terminationDate DateTime?   @db.Date
-  salary          Float?
-  contractType    UserContractType?
-  documents       Json?
-  benefits        String[]    @default([])
+  companyId String
+  company   Company? @relation(fields: [companyId], references: [id])
 
-  permissions    Permission[]
+  regionalId String?
+  regional   Regional? @relation(fields: [regionalId], references: [id], onDelete: SetNull)
+
+  oauthAccounts           OAuthAccount[]
+  workOrderPauseHistories WorkOrderPauseHistory[]
+  planningAssignments     PlanningResponsible[]
+  queueUsers              QueueUser[]
+  passwordResetTokens     PasswordResetToken[]
+  fieldTeamMembers        FieldTeamMember[]
+
+  // TODO: refatoração futura
+  // userNotificationPreferences UserNotificationPreferences[]
+
+  files               File[]                    @relation("UserFiles")
+  documentsSent       Document[]                @relation("DocumentSender")
+  notifications       NotificationRecipient[]   @relation("UserNotifications")
+  groupMemberships    NotificationGroupMember[] @relation("UserGroupMemberships")
+  pushSubscriptions   PushSubscription[]        @relation("UserPushSubscriptions")
+  workOrderComments   WorkOrderComment[]        @relation("WorkOrderCommentsAuthor")
+  workOrdersCreated   WorkOrder[]               @relation("WorkOrdersCreatedBy")
+  workOrdersUpdated   WorkOrder[]               @relation("WorkOrdersUpdatedBy")
+  workOrdersStarted   WorkOrder[]               @relation("WorkOrdersStartedBy")
+  workOrdersCompleted WorkOrder[]               @relation("WorkOrdersCompletedBy")
+  workOrdersApproved  WorkOrder[]               @relation("WorkOrdersApprovedBy")
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  rg      String? @unique
-  cpf     String? @unique
-  phone   String?
-  address String?
-
-  employee       Employee?
-  stockMovements StockMovement[]
-  oauthAccounts  OAuthAccount[]
-  clients        Client[]
-  appointments   Appointment[]
-
-  files             File[]                    @relation("UserFiles")
-  documentsSent     Document[]                @relation("DocumentSender")
-  notifications     NotificationRecipient[]   @relation("UserNotifications")
-  groupMemberships  NotificationGroupMember[] @relation("UserGroupMemberships")
-  pushSubscriptions PushSubscription[]        @relation("UserPushSubscriptions")
-  history           ClientHistory[]           @relation("UserClientHistory")
-  serviceOrders     DriverServiceOrder[]      @relation("DriverOrders")
-  attendantOrders   DriverServiceOrder[]      @relation("AttendantOrders")
-  assignedWorkOrders WorkOrder[]              @relation("WorkOrderAssignee")
-  workOrderComments  WorkOrderComment[]       @relation("WorkOrderCommentsAuthor")
-
   @@index([companyId])
   @@index([email])
-  @@index([cpf])
   @@index([status])
   @@index([deletedAt])
   @@index([role])
   @@index([createdAt])
 }
 
+// TODO: refatoração futura
+/**
+ * model UserNotificationPreferences {
+ * id String @id @default(cuid())
+ * email Boolean @default(true)
+ * push  Boolean @default(true)
+ * activitiesAssignments Boolean @default(true)
+ * activitiesComments    Boolean @default(true)
+ * activitiesDeadlines   Boolean @default(true)
+ * activitiesReports     Boolean @default(true)
+ * userId String
+ * user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+ * createdAt DateTime @default(now())
+ * updatedAt DateTime @updatedAt
+ * @@index([userId])
+ * }
+ */
+
+model FieldTeamMember {
+  id    String @id @default(cuid())
+  name  String
+  level String
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@unique([userId, id])
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  token     String    @unique
+  email     String
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  isUsed    Boolean   @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([token])
+  @@index([email])
+  @@index([userId])
+}
+
 // Contas OAuth vinculadas ao usuário (Google, Microsoft)
 model OAuthAccount {
   id           String    @id @default(cuid())
-  provider     String    // "google" | "microsoft"
-  providerId   String    // ID único do provider
+  provider     String // "google" | "microsoft"
+  providerId   String // ID único do provider
   accessToken  String?   @db.Text
   refreshToken String?   @db.Text
   expiresAt    DateTime?
@@ -354,175 +335,134 @@ model OAuthAccount {
   @@index([provider])
 }
 
-model Permission {
-  id             String         @id @default(cuid())
-  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId         String
-  permissionType PermissionType
-  granted        Boolean        @default(true)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-
-  @@unique([userId, permissionType])
-  @@index([userId])
-  @@index([permissionType])
-}
-
-// ===============================================
-// CLIENTES
-// ===============================================
-
-model Client {
-  id String @id @default(cuid())
-
-  usaName  String
-  usaCpf   String?
-  usaPhone String
-
-  brazilName  String
-  brazilCpf   String?
-  brazilPhone String
-
-  usaAddress    Json
-  brazilAddress Json
-
-  userId String
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  status ClientStatus @default(ACTIVE)
-
-  companyId String
-  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-
-  history      ClientHistory[]
-  appointments Appointment[]
-  transactions Transaction[]
-
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deletedAt DateTime?
-
-  @@index([companyId])
-  @@index([status])
-  @@index([brazilName])
-  @@index([brazilCpf])
-  @@index([deletedAt])
-}
-
-model ClientHistory {
-  id String @id @default(cuid())
-
-  clientId String
-  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
-
-  entityId   String?
-  entityType String?
-
-  actionType String?
-  message    String
-
-  ownerId String?
-  owner   User?   @relation("UserClientHistory", fields: [ownerId], references: [id], onDelete: Cascade)
-
-  fieldsChanged Json?
-
-  createdAt DateTime @default(now())
-}
-
-// ===============================================
-// ESTOQUE (um registro por Company)
-// ===============================================
-
-model Stock {
-  id                String @id @default(cuid())
-  smallBoxes        Int?   @default(0)
-  mediumBoxes       Int?   @default(0)
-  largeBoxes        Int?   @default(0)
-  adhesiveTape      Int?   @default(0)
-  personalizedItems Int?   @default(0)
-
-  companyId String  @unique
-  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-
-  stockMovements StockMovement[]
-
-  updatedAt DateTime @updatedAt
-
-  @@index([companyId])
-}
-
-model StockMovement {
-  id          String            @id @default(cuid())
-  type        StockMovementType
-  productType ProductType
-  quantity    Int
-
-  userId String
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  observations String?
-
-  stockId String
-  stock   Stock  @relation(fields: [stockId], references: [id], onDelete: Cascade)
-
-  productId String
-  product   ProductPrice @relation(fields: [productId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime @default(now())
-}
-
 // ===============================================
 // ATIVOS EM CAMPO (câmeras, sensores, equipamentos)
 // ===============================================
 
 model Asset {
-  id                String              @id @default(cuid())
-  companyId         String
-  name              String
-  code              String?
-  type              AssetType
-  highway           String
-  km                Float
-  direction         String
-  status            AssetStatus         @default(ONLINE)
-  criticality       AssetCriticality    @default(MEDIUM)
-  latitude          Float?
-  longitude         Float?
-  lastSignalAt      DateTime?
-  connectionType    AssetConnectionType?
-  connectionUrl     String?
-  connectionToken   String?
+  id        String @id @default(cuid())
+  companyId String
 
-  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  workOrders WorkOrder[]
+  name            String?
+  manufacturer    String?
+  model           String?
+  serialNumber    String?
+  ipAddresses     Json?
+  type            AssetType
+  direction       String?
+  status          AssetStatus          @default(ONLINE)
+  criticality     AssetCriticality     @default(MEDIUM)
+  lastSignalAt    DateTime?
+  connectionType  AssetConnectionType?
+  connectionUrl   String?
+  connectionToken String?
+
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
+  // TODO: refatoração futura
+  //assetIpAddresses AssetIpAddress[]
+
   @@index([companyId])
-  @@index([highway])
+  @@index([locationId])
   @@index([status])
   @@index([criticality])
   @@index([connectionType])
   @@index([deletedAt])
 }
 
+// TODO: refatoração futura
+/**
+ * model AssetIpAddress {
+ * id          String  @id @default(cuid())
+ * ip          String
+ * description String?
+ * sortOrder   Int     @default(0)
+ * assetId String
+ * asset   Asset  @relation(fields: [assetId], references: [id], onDelete: Cascade)
+ * }
+ */
+
 // ===============================================
-// RODOVIAS
+// REGIONAIS
 // ===============================================
 
-model Highway {
-  id          String         @id @default(cuid())
-  companyId   String
-  code        String
-  name        String
-  uf          String
-  startKm     Float?
-  endKm       Float?
-  status      HighwayStatus  @default(ACTIVE)
+model Regional {
+  id     String         @id @default(cuid())
+  cgr    String         @unique
+  city   String
+  color  String
+  status RegionalStatus @default(ACTIVE)
+
+  latitude  Float?
+  longitude Float?
+  address   Json?
+
+  // TODO: refatoração futura
+  /**
+   * street String?
+   * number String?
+   * complement String?
+   * neighborhood String?
+   * state String?
+   * zipCode String?
+   * country String? @default("Brasil")
+   */
 
   company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId String
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  locations        Location[]
+  users            User[]
+  workOrderColumns WorkOrderColumn[]
+
+  @@index([companyId])
+  @@index([cgr])
+  @@index([deletedAt])
+}
+
+// ===============================================
+// RODOVIAS (LOCALIDADES)
+// ===============================================
+
+model Location {
+  id          String         @id @default(cuid())
+  code        String
+  name        String
+  city        String
+  referenceKm String
+  status      RegionalStatus @default(ACTIVE)
+  latitude    Float?
+  longitude   Float?
+
+  hasEdicule         Boolean @default(false)
+  ediculePostalCode  String?
+  ediculeStreet      String?
+  ediculeNumber      String?
+  ediculeCity        String?
+  ediculeLegalName   String?
+  ediculeObservation String?
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  regionalId String
+  regional   Regional @relation(fields: [regionalId], references: [id], onDelete: Cascade)
+
+  assets      Asset[]
+  workOrders  WorkOrder[]
+  plannings   Planning[]
+  ipLocations IpLocation[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -534,45 +474,159 @@ model Highway {
   @@index([deletedAt])
 }
 
-// ===============================================
-// ORDENS DE SERVIÇO (manutenção de ativos)
-// ===============================================
+model IpLocation {
+  id          String  @id @default(cuid())
+  ip          String
+  description String?
+  sortOrder   Int     @default(0)
 
-model WorkOrder {
-  id               String              @id @default(cuid())
-  companyId        String
-  assetId          String
-  title            String
-  description      String?
-  priority         WorkOrderPriority
-  status           WorkOrderStatus     @default(PENDING)
-  type             WorkOrderType
-  assignedToUserId String?
-  dueDate          DateTime?
-  slaDeadlineHours Int?
-  slaStatus        WorkOrderSlaStatus? @default(OK)
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
 
-  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  asset          Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
-  assignedToUser User?     @relation("WorkOrderAssignee", fields: [assignedToUserId], references: [id])
-
-  checklistItems WorkOrderChecklistItem[]
-  comments       WorkOrderComment[]
-  evidences      WorkOrderEvidence[]
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  createdBy String?
-  updatedBy String?
+  @@index([id])
+  @@index([locationId])
+  @@index([locationId, sortOrder])
+  @@index([companyId])
+  @@index([deletedAt])
+}
+
+model WorkOrderColumn {
+  id         String  @id @default(cuid())
+  name       String
+  color      String
+  sortOrder  Int     @default(0)
+  isArchived Boolean @default(false)
+
+  companyId  String
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  regionalId String?
+  regional   Regional? @relation(fields: [regionalId], references: [id], onDelete: SetNull)
+
+  workOrders WorkOrder[]
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  deletedAt  DateTime?
+
+  @@index([id])
+  @@index([companyId])
+  @@index([sortOrder])
+}
+
+model WorkOrderQueue {
+  id          String    @id @default(cuid())
+  workOrderId String
+  workOrder   WorkOrder @relation("WorkOrderQueues", fields: [workOrderId], references: [id], onDelete: Cascade)
+  queueId     String
+  queue       Queue     @relation(fields: [queueId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@unique([workOrderId, queueId])
+  @@index([workOrderId])
+  @@index([queueId])
+}
+
+// ===============================================
+// ORDENS DE SERVIÇO (manutenção de ativos)
+// ===============================================
+
+model WorkOrder {
+  id                       String                        @id @default(cuid())
+  sequentialNumber         String?
+  title                    String
+  description              String?
+  priority                 WorkOrderPriority?
+  status                   WorkOrderStatus               @default(PENDING)
+  type                     WorkOrderType
+  dueDate                  DateTime?                     @db.Date
+  startedAt                DateTime?
+  completedAt              DateTime?
+  /// Data/hora da conclusão definitiva após aprovação ADMIN/C2C.
+  finalApprovalCompletedAt DateTime?
+  slaDeadlineHours         Int?
+  slaStatus                WorkOrderSlaStatus?           @default(OK)
+  /// SLA corretiva (tempo útil acumulado).
+  slaStartAt               DateTime?
+  slaPausedAt              DateTime?
+  slaResumedAt             DateTime?
+  slaConsumedSeconds       Int?                          @default(0)
+  slaRemainingSeconds      Int?
+  slaDeadlineAt            DateTime?
+  slaStatusExtended        WorkOrderCorrectiveSlaStatus?
+  slaExceededAt            DateTime?
+  slaNearBreachNotifiedAt  DateTime?
+  slaOneHourLeftNotifiedAt DateTime?
+  slaBreachedNotifiedAt    DateTime?
+  equipmentType            AssetType?
+
+  planningId String?   @unique
+  planning   Planning? @relation(fields: [planningId], references: [id], onDelete: SetNull)
+
+  columnId String?
+  column   WorkOrderColumn? @relation(fields: [columnId], references: [id], onDelete: SetNull)
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  workOrderQueues WorkOrderQueue[] @relation("WorkOrderQueues")
+
+  checklistItems          WorkOrderChecklistItem[]
+  comments                WorkOrderComment[]
+  evidences               WorkOrderEvidence[]
+  workOrderPauseHistories WorkOrderPauseHistory[]
+
+  createdBy     String?
+  createdByUser User?   @relation("WorkOrdersCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
+
+  updatedBy     String?
+  updatedByUser User?   @relation("WorkOrdersUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  /// Técnico que iniciou o trabalho na OS.
+  startedBy     String?
+  startedByUser User?   @relation("WorkOrdersStartedBy", fields: [startedBy], references: [id], onDelete: SetNull)
+
+  /// Técnico que concluiu (ou enviou para análise, na corretiva).
+  completedBy     String?
+  completedByUser User?   @relation("WorkOrdersCompletedBy", fields: [completedBy], references: [id], onDelete: SetNull)
+
+  /// ADMIN/C2C que aprovou a conclusão (somente OS corretiva).
+  approvedBy     String?
+  approvedByUser User?   @relation("WorkOrdersApprovedBy", fields: [approvedBy], references: [id], onDelete: SetNull)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+  /// Data em que a OS concluída foi removida do Kanban via "Limpar concluídas".
+  completedClearedAt DateTime?
 
   @@index([companyId])
-  @@index([assetId])
+  @@index([sequentialNumber])
+  @@index([locationId])
   @@index([status])
   @@index([priority])
   @@index([dueDate])
+  @@index([startedAt])
+  @@index([completedAt])
+  @@index([finalApprovalCompletedAt])
   @@index([deletedAt])
+  @@index([completedClearedAt])
+  @@index([slaStatusExtended])
+  @@index([type, slaStatusExtended])
+  @@index([companyId, type, status, createdAt])
+  @@index([equipmentType])
+  @@index([createdBy])
+  @@index([startedBy])
+  @@index([completedBy])
+  @@index([approvedBy])
 }
 
 model WorkOrderChecklistItem {
@@ -606,7 +660,7 @@ model WorkOrderComment {
 }
 
 model WorkOrderEvidence {
-  id          String @id @default(cuid())
+  id          String  @id @default(cuid())
   workOrderId String
   fileId      String
   description String?
@@ -620,285 +674,105 @@ model WorkOrderEvidence {
   @@index([fileId])
 }
 
-// ===============================================
-// AGENDAMENTOS
-// ===============================================
+model WorkOrderPauseHistory {
+  id     String @id @default(cuid())
+  reason String @db.Text
 
-model Appointment {
-  id             String   @id @default(cuid())
-  /// Data da coleta (apenas data, sem horário). Persistida como DATE; na API usar ISO YYYY-MM-DD.
-  collectionDate DateTime @db.Date
-  collectionTime String?
+  eventType WorkOrderPauseHistoryEventType @default(PAUSE)
 
-  address      String
-  status       AppointmentStatus @default(PENDING)
-  observations String?
+  effectiveSlaConsumedSeconds Int?
+  slaStatusExtendedAtEvent    WorkOrderCorrectiveSlaStatus?
 
-  qtyBoxes Int
+  workOrderId String
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+
+  pausedByUserId String
+  pausedByUser   User   @relation(fields: [pausedByUserId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([workOrderId])
+  @@index([workOrderId, eventType, createdAt])
+}
+
+model Planning {
+  id            String        @id @default(cuid())
+  title         String
+  date          DateTime
+  serviceType   WorkOrderType
+  equipmentType AssetType
+  km            String?
+  observation   String?
+
+  executionStatus PlanningExecutionStatus @default(PENDING)
+  completedAt     DateTime?
+
+  /**
+   * Nome da rodovia/localidade fora do cadastro DER (sem `locationId`).
+   */
+  customLocationName String?
+
+  locationId String?
+  location   Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
 
   companyId String
-  clientId  String
-  userId    String
-  routeId   String?
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
-  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  company      Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  client       Client              @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  route        Route?              @relation(fields: [routeId], references: [id])
-  serviceOrder DriverServiceOrder?
+  responsibles PlanningResponsible[]
+  workOrder    WorkOrder?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
+  @@index([id])
   @@index([companyId])
-  @@index([clientId])
-  @@index([collectionDate])
-  @@index([status])
-  @@index([routeId])
-  @@index([deletedAt])
+  @@index([locationId])
+  @@index([executionStatus])
 }
 
-// ===============================================
-// CONTAINERS (containers de carga)
-// ===============================================
+model PlanningResponsible {
+  id         String @id @default(cuid())
+  planningId String
+  userId     String
 
-model Container {
-  id               String          @id @default(cuid())
-  companyId        String
-  number           String
-  type             ContainerType?
-  origin           String?
-  destination      String?
-  boardingDate     DateTime?       @db.Date
-  estimatedArrival DateTime?       @db.Date
-  status           ContainerStatus @default(PREPARATION)
-  volume           Float?
-  trackingLink     String?
-  weightLimit      Int
+  planning Planning @relation(fields: [planningId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  // shipmentDate     DateTime        @db.Date
-  // totalWeight      Float
+  createdAt DateTime @default(now())
 
-  company Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  boxes   ContainerBox[]
-
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deletedAt DateTime?
-
-  @@unique([number])
-  @@index([companyId])
-  @@index([status])
-  // @@index([shipmentDate])
-  @@index([deletedAt])
-}
-
-model ContainerBox {
-  id          String @id @default(cuid())
-  containerId String
-  clientId    String
-  clientName  String
-  boxNumber   String
-  size        String
-  weight      Float
-
-  container Container @relation(fields: [containerId], references: [id], onDelete: Cascade)
-
-  @@index([containerId])
-  @@index([clientId])
-}
-
-// ===============================================
-// TRANSAÇÕES (Financeiro)
-// ===============================================
-
-model Transaction {
-  id            String          @id @default(cuid())
-  companyId     String
-  clientId      String
-  clientName    String
-  type          TransactionType
-  category      String
-  value         Float
-  date          DateTime        @db.Date
-  description   String
-  paymentMethod String
-
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  client  Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deletedAt DateTime?
-
-  @@index([companyId])
-  @@index([clientId])
-  @@index([date])
-  @@index([type])
-  @@index([deletedAt])
-}
-
-// ===============================================
-// ROTAS
-// ===============================================
-
-model Route {
-  id             String   @id @default(cuid())
-  companyId      String
-  date           DateTime @db.Date
-  optimizedRoute String[]
-  totalDistance  Float
-  estimatedTime  Int
-
-  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  appointments Appointment[]
-
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deletedAt DateTime?
-
-  @@index([companyId])
-  @@index([date])
-  @@index([deletedAt])
-}
-
-// ===============================================
-// PREÇOS
-// ===============================================
-
-model DeliveryPrice {
-  id               String  @id @default(cuid())
-  companyId        String
-  originCity       String
-  originState      String
-  destinationCity  String
-  destinationState String
-  pricePerKg       Float
-  minimumPrice     Float
-  deliveryDeadline Int
-  active           Boolean @default(true)
-
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deletedAt DateTime?
-
-  @@index([companyId])
-  @@index([active])
-  @@index([deletedAt])
-}
-
-model ProductPrice {
-  id            String      @id @default(cuid())
-  companyId     String
-  type          ProductType
-  name          String
-  dimensions    String?
-  maxWeight     Float?
-  costPrice     Float
-  salePrice     Float
-  active        Boolean     @default(true)
-  variablePrice Boolean     @default(false)
-
-  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  stockMovements StockMovement[]
-
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deletedAt DateTime?
-
-  @@index([companyId])
-  @@index([type])
-  @@index([active])
-  @@index([deletedAt])
-}
-
-// ===============================================
-// ORDEM DE SERVIÇO (Motorista)
-// ===============================================
-// driver: User que executa a entrega (role DRIVER)
-// attendant: User que atende/gerencia (role COMERCIAL ou outro)
-
-model DriverServiceOrder {
-  id              String                   @id @default(cuid())
-  appointmentId   String                   @unique
-  sender          Json
-  recipient       Json
-  boxes           Json
-  clientSignature String?
-  agentSignature  String?
-  signatureDate   DateTime
-  userId          String
-  driverName      String
-  attendantId     String?
-  attendantName   String?
-  status          DriverServiceOrderStatus @default(PENDING)
-  notes           String?
-
-  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
-  driver      User        @relation("DriverOrders", fields: [userId], references: [id], onDelete: Cascade)
-  attendant   User?       @relation("AttendantOrders", fields: [attendantId], references: [id], onDelete: SetNull)
-
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deletedAt DateTime?
-
-  @@index([appointmentId])
+  @@unique([planningId, userId])
+  @@index([planningId])
   @@index([userId])
-  @@index([attendantId])
-  @@index([status])
-  @@index([deletedAt])
 }
 
-// ===============================================
-// LEADS / PIPELINE (Atendimentos)
-// ===============================================
+model Queue {
+  id     String      @id @default(cuid())
+  title  String
+  status QueueStatus @default(ACTIVE)
 
-model Lead {
-  id             String        @id @default(cuid())
-  companyId      String
-  name           String
-  phone          String
-  email          String?
-  origin         String
-  destination    String
-  lastMessage    String
-  lastMessageAt  DateTime
-  status         LeadStatus    @default(NEW)
-  servedByBot    Boolean       @default(true)
-  estimatedValue Float?
-  moveDate       DateTime?     @db.Date
-  tags           String[]      @default([])
-  notes          String?
-  priority       LeadPriority?
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
-  company       Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  conversations LeadConversation[]
+  queueUsers      QueueUser[]
+  workOrderQueues WorkOrderQueue[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  @@index([companyId])
-  @@index([status])
-  @@index([lastMessageAt])
-  @@index([priority])
-  @@index([deletedAt])
+  @@index([id])
 }
 
-model LeadConversation {
-  id     String                 @id @default(cuid())
-  leadId String
-  text   String                 @db.Text
-  sender LeadConversationSender
-  date   DateTime               @default(now())
+model QueueUser {
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  queueId String
+  queue   Queue  @relation(fields: [queueId], references: [id], onDelete: Cascade)
 
-  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
 
-  @@index([leadId])
-  @@index([date])
+  @@unique([userId, queueId])
 }
 
 // ===============================================
@@ -915,11 +789,11 @@ model File {
   url          String   @unique
   description  String?
 
-  companyId      String?
-  company        Company?  @relation("CompanyFiles", fields: [companyId], references: [id])
-  uploadedBy     String?
-  uploadedByUser User?     @relation("UserFiles", fields: [uploadedBy], references: [id])
-  document       Document? @relation("DocumentFile")
+  companyId          String?
+  company            Company?            @relation("CompanyFiles", fields: [companyId], references: [id])
+  uploadedBy         String?
+  uploadedByUser     User?               @relation("UserFiles", fields: [uploadedBy], references: [id])
+  document           Document?           @relation("DocumentFile")
   workOrderEvidences WorkOrderEvidence[] @relation("WorkOrderEvidenceFile")
 
   createdAt DateTime  @default(now())

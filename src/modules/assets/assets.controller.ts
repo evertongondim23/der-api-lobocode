@@ -1,10 +1,4 @@
-import {
-  Controller,
-  Get,
-  Param,
-  Post,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { Roles } from '@prisma/client';
 import { AuthGuard } from 'src/shared/auth/guards/auth.guard';
 import { RoleByMethodGuard } from 'src/shared/auth/guards/role-by-method.guard';
@@ -16,10 +10,10 @@ import { AssetsService } from './assets.service';
 
 @UseGuards(AuthGuard, RoleByMethodGuard)
 @RoleByMethod({
-  GET: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.COMERCIAL, Roles.LOGISTICS, Roles.DRIVER],
-  POST: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.LOGISTICS],
-  PATCH: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.LOGISTICS],
-  DELETE: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.LOGISTICS],
+  GET: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C],
+  POST: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.C2C],
+  PATCH: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.C2C],
+  DELETE: [Roles.SYSTEM_ADMIN, Roles.ADMIN],
 })
 @Controller('assets')
 export class AssetsController extends UniversalController<
@@ -32,11 +26,11 @@ export class AssetsController extends UniversalController<
   }
 
   /**
-   * Lista todos os ativos vinculados a uma rodovia pelo nome exato
+   * Lista todos os ativos vinculados a uma localidade pelo nome exato
    */
-  @Get('highway/:highway')
-  async buscarPorRodovia(@Param('highway') highway: string) {
-    return this.service.buscarMuitosPorCampo('highway', highway);
+  @Get('location/:locationId')
+  async buscarPorRodovia(@Param('locationId') locationId: string) {
+    return this.service.buscarMuitosPorRodoviaAtiva(locationId);
   }
 
   /**

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../shared/prisma/prisma.service';
 import { RecipientType, RecipientRule } from './notification.types';
+import { Roles } from '@prisma/client';
 
 /**
  * 👥 SISTEMA DE DESTINATÁRIOS DE NOTIFICAÇÃO FLEXÍVEL
@@ -61,7 +62,10 @@ export class NotificationRecipientsService {
         return this.getGuardAndActiveSupervisors(companyId, rule?.guardId);
 
       case 'GUARD_AND_ACTIVE_SUPERVISORS_AND_ADMINS':
-        return this.getGuardAndActiveSupervisorsAndAdmins(companyId, rule?.guardId);
+        return this.getGuardAndActiveSupervisorsAndAdmins(
+          companyId,
+          rule?.guardId,
+        );
 
       case 'SPECIFIC_USERS':
         return rule?.userIds || [];
@@ -98,7 +102,7 @@ export class NotificationRecipientsService {
     const users = await this.prisma.user.findMany({
       where: {
         companyId,
-        role: 'ADMIN',
+        role: { in: [Roles.ADMIN, Roles.SYSTEM_ADMIN] },
         status: 'ACTIVE',
         deletedAt: null,
       },
@@ -114,7 +118,7 @@ export class NotificationRecipientsService {
     const users = await this.prisma.user.findMany({
       where: {
         companyId,
-        role: 'LOGISTICS',
+        role: 'C2C',
         status: 'ACTIVE',
         deletedAt: null,
       },
@@ -130,7 +134,7 @@ export class NotificationRecipientsService {
     const users = await this.prisma.user.findMany({
       where: {
         companyId,
-        role: { in: ['ADMIN', 'LOGISTICS'] },
+        role: { in: [Roles.ADMIN, Roles.C2C] },
         status: 'ACTIVE',
         deletedAt: null,
       },
@@ -149,7 +153,7 @@ export class NotificationRecipientsService {
       where: {
         user: {
           companyId,
-          role: 'LOGISTICS',
+          role: 'OPERADOR',
           status: 'ACTIVE',
           deletedAt: null,
         },
