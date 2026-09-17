@@ -1,13 +1,14 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Scope } from '@nestjs/common';
 import { CaslAbilityService } from '../../../shared/casl/casl-ability/casl-ability.service';
 import { TenantService } from '../../../shared/tenant/tenant.service';
 import { accessibleBy } from '@casl/prisma';
-import { Prisma, Roles } from '@prisma/client';
-import { ForbiddenError } from 'src/shared/common/errors';
-import { ERROR_MESSAGES } from 'src/shared/common/messages';
+import { Prisma } from '@prisma/client';
 import { CrudAction } from '../../../shared/common/types';
+import { construirClausulaAndEscopoRegional } from '../../../shared/regional-scope/regional-scope.helper';
 
-@Injectable()
+export type UserSoftDeleteScope = 'active' | 'deleted';
+
+@Injectable({ scope: Scope.REQUEST })
 export class UserQueryService {
   constructor(
     private abilityService: CaslAbilityService,
@@ -23,8 +24,15 @@ export class UserQueryService {
    */
   construirWhereClauseParaRead(
     baseWhere: Prisma.UserWhereInput = {},
+    scope: UserSoftDeleteScope = 'active',
   ): Prisma.UserWhereInput {
-    return this.construirWhereClauseBase('read', baseWhere);
+    return this.construirWhereClauseBase('read', baseWhere, scope);
+  }
+
+  construirWhereClauseParaReadDeletados(
+    baseWhere: Prisma.UserWhereInput = {},
+  ): Prisma.UserWhereInput {
+    return this.construirWhereClauseParaRead(baseWhere, 'deleted');
   }
 
   /**
@@ -60,14 +68,27 @@ export class UserQueryService {
   private construirWhereClauseBase(
     action: CrudAction,
     additionalWhere: Prisma.UserWhereInput = {},
+    scope: UserSoftDeleteScope = 'active',
   ): Prisma.UserWhereInput {
     const ability = this.abilityService.ability;
     const tenant = this.tenantService.getTenant();
 
+    const andParts: Prisma.UserWhereInput[] = [
+      accessibleBy(ability, action).User,
+    ];
+    const usuario = this.abilityService.obterUsuarioAtivo();
+    const escopoRegional = construirClausulaAndEscopoRegional('User', usuario);
+    if (escopoRegional) {
+      andParts.push(escopoRegional as Prisma.UserWhereInput);
+    }
+
+    const deletedAtFilter: Prisma.UserWhereInput['deletedAt'] =
+      scope === 'deleted' ? { not: null } : null;
+
     const whereClause: Prisma.UserWhereInput = {
       ...additionalWhere,
-      AND: [accessibleBy(ability, action).User],
-      deletedAt: null,
+      AND: andParts,
+      deletedAt: deletedAtFilter,
     };
 
     // Se não for tenant global, filtra por companyId
@@ -77,6 +98,4 @@ export class UserQueryService {
 
     return whereClause;
   }
-
-
 }

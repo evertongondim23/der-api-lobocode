@@ -4,7 +4,7 @@ import { BaseUserService } from './base-user.service';
 import { UserFactory } from '../factories/user.factory';
 import { UserRepository } from '../repositories/user.repository';
 import { UserValidator } from '../validators/user.validator';
-import { UserQueryService } from './user-query.service'; 
+import { UserQueryService } from './user-query.service';
 import { Roles } from '@prisma/client';
 import { UserPermissionService } from './user-permission.service';
 
@@ -27,12 +27,11 @@ export class SystemAdminService extends BaseUserService {
   }
 
   //  Funcionalidades específicas de administradores da plataforma
-    async criarNovoSystemAdmin(dto: CreateSystemAdminDto) {
+  async criarNovoSystemAdmin(dto: CreateSystemAdminDto) {
     // ✅ Validação de role hierárquico RESTAURADA
     this.userPermissionService.validarCriacaoDeUserComRole(Roles.SYSTEM_ADMIN);
- 
-    // Valida se email é único
-    await this.validarSeEmailEhUnico(dto.email); 
+
+    await this.validarUnicidadeParaCriacao(dto.email, dto.login);
     // Criação do usuário
     const userData = this.userFactory.criarSystemAdmin(dto);
     const user = await this.userRepository.criar(userData);
@@ -73,5 +72,4 @@ export class SystemAdminService extends BaseUserService {
     // TODO: Implementar restauração do sistema
     return { success: true };
   }
-
 }

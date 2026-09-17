@@ -6,12 +6,17 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
-import { JwtService } from '@nestjs/jwt'; 
+import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CaslAbilityService } from '../../casl/casl-ability/casl-ability.service';
 import { ITokenPayload } from '../interfaces';
 import { AUTH_MESSAGES } from '../constants';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { Roles } from '@prisma/client';
+import {
+  isOperationalMapQuery,
+  OPERATIONAL_MAP_SCOPE_KEY,
+} from '../../regional-scope/regional-scope.helper';
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
@@ -72,15 +77,15 @@ export class AuthGuard implements CanActivate {
       if (error.name === 'TokenExpiredError') {
         throw new UnauthorizedException(AUTH_MESSAGES.ERROR.TOKEN_EXPIRED);
       }
-      
+
       if (error.name === 'JsonWebTokenError') {
         throw new UnauthorizedException(AUTH_MESSAGES.ERROR.TOKEN_INVALID);
       }
-      
+
       if (error.name === 'NotBeforeError') {
         throw new UnauthorizedException(AUTH_MESSAGES.ERROR.TOKEN_INVALID);
       }
-      
+
       // Para outros erros JWT, não expor detalhes internos
       throw new UnauthorizedException(AUTH_MESSAGES.ERROR.TOKEN_INVALID);
     }
@@ -90,10 +95,17 @@ export class AuthGuard implements CanActivate {
   private async findAndValidateUser(userId: string) {
     const user = await this.prismaService.user.findUnique({
       where: { id: userId },
+      include: {
+        company: true,
+      },
     });
 
     if (!user) {
       throw new UnauthorizedException(AUTH_MESSAGES.ERROR.USER_NOT_FOUND);
+    }
+
+    if (user.status !== 'ACTIVE' || user.deletedAt !== null) {
+      throw new UnauthorizedException(AUTH_MESSAGES.ERROR.INVALID_CREDENTIALS);
     }
 
     return user;
@@ -101,8 +113,17 @@ export class AuthGuard implements CanActivate {
 
   // Configurar contexto do usuário
   private setupUserContext(request: Request, user: any): void {
+    if (
+      user.role === Roles.FIELD_TEAM &&
+      isOperationalMapQuery(request.query as Record<string, unknown>)
+    ) {
+      (request as unknown as Record<string, unknown>)[
+        OPERATIONAL_MAP_SCOPE_KEY
+      ] = true;
+    }
+
     request.user = user;
-    this.abilityService.createForUser(user); // RBAC e ABAC
+    this.abilityService.createForUser(user);
   }
 
   // Tratar erros de autenticação
@@ -121,7 +142,7 @@ export class AuthGuard implements CanActivate {
       console.error('🔐 Authentication error:', {
         message: error.message,
         name: error.name,
-        stack: error.stack?.split('\n').slice(0, 3).join('\n') // Apenas primeiras 3 linhas
+        stack: error.stack?.split('\n').slice(0, 3).join('\n'), // Apenas primeiras 3 linhas
       });
     }
 

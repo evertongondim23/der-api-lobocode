@@ -1,4 +1,9 @@
-import { Injectable, Inject, forwardRef, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Inject,
+  forwardRef,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../../shared/prisma/prisma.service';
 import {
   CreateNotificationData,
@@ -6,7 +11,10 @@ import {
   NotificationFilters,
 } from './notification.types';
 import { NotificationGateway } from '../notification.gateway';
-import { PushNotificationService } from './push-notification.service';
+import { NotificationChannelDeliveryService } from './notification-channel-delivery.service';
+import { WorkOrderNotificationScopeService } from '../../../shared/regional-scope/work-order-notification-scope.service';
+import { Roles, User } from '@prisma/client';
+import { SKIP_NOTIFICATION_EMAIL_BY_DEFAULT } from './notification-email.constants';
 
 @Injectable()
 export class NotificationService {
@@ -14,7 +22,8 @@ export class NotificationService {
     private prisma: PrismaService,
     @Inject(forwardRef(() => NotificationGateway))
     private notificationGateway: NotificationGateway,
-    private pushNotificationService: PushNotificationService,
+    private readonly notificationChannelDeliveryService: NotificationChannelDeliveryService,
+    private readonly workOrderNotificationScopeService: WorkOrderNotificationScopeService,
   ) {}
 
   // ============================================================================
@@ -24,15 +33,23 @@ export class NotificationService {
   /**
    * Criar uma notificação simples
    */
-  async criar(data: CreateNotificationData): Promise<NotificationResponse | null> {
-    // 1. Determinar destinatários (usar os passados ou calcular automaticamente)
-    let targetUserIds =
-      data.recipients && data.recipients.length > 0
-        ? data.recipients
-        : await this.obterDestinatarios(data.companyId);
+  async criar(
+    data: CreateNotificationData,
+  ): Promise<NotificationResponse | null> {
+    const hasExplicitRecipients =
+      Array.isArray(data.recipients) && data.recipients.length > 0;
 
-    // 2. Excluir o criador da notificação dos destinatários
-    targetUserIds = targetUserIds.filter(userId => userId !== data.userId);
+    // 1. Destinatários explícitos (ex.: atribuição de OS) ou broadcast para gestores
+    let targetUserIds = hasExplicitRecipients
+      ? [...data.recipients!]
+      : await this.obterDestinatarios(data.companyId);
+
+    // 2. Em broadcast automático, o autor não recebe a própria notificação.
+    // Com destinatários explícitos, não removemos o autor: atribuição a si mesmo
+    // ou ao mesmo usuário da ação ainda deve gerar in-app + push.
+    if (!hasExplicitRecipients) {
+      targetUserIds = targetUserIds.filter((userId) => userId !== data.userId);
+    }
 
     // 3. Se não há destinatários após filtrar, não criar notificação
     if (targetUserIds.length === 0) {
@@ -66,10 +83,12 @@ export class NotificationService {
     };
 
     // 7. Enviar notificação em tempo real para usuários conectados
+    const skipEmail = data.skipEmail ?? SKIP_NOTIFICATION_EMAIL_BY_DEFAULT;
     await this.enviarNotificacaoTempoReal(
       notificationResponse,
       targetUserIds,
       data.companyId,
+      skipEmail,
     );
 
     return notificationResponse;
@@ -80,21 +99,26 @@ export class NotificationService {
   // ============================================================================
 
   /**
-   * Buscar notificações de um usuário
-   * - Sem busca: limite de 200 notificações
-   * - Com busca: sem limite (pesquisa em toda a base)
-   * Suporta busca por termo (query) em título, mensagem e entityType
+   * Buscar notificações de um usuário com page/limit.
+   * O teto é por request (não limita o total no banco).
    */
   async buscarDoUsuario(
     userId: string,
     filters: NotificationFilters = {},
+    usuario?: Pick<User, 'id' | 'role' | 'regionalId' | 'companyId'>,
   ): Promise<{ notifications: NotificationResponse[]; total: number }> {
-    const page = filters.page || 1;
+    const page = Math.max(1, filters.page || 1);
     const hasSearchQuery = filters.query && filters.query.trim();
-    
-    // Se tem busca, não aplica limite. Se não tem, aplica limite de 200
-    const limit = hasSearchQuery ? undefined : Math.min(filters.limit || 200, 200);
-    const skip = limit ? (page - 1) * limit : 0;
+    const MAX_LIMIT = 100;
+    const limit = Math.min(Math.max(1, filters.limit || 50), MAX_LIMIT);
+    const skip = (page - 1) * limit;
+
+    const escopoOs =
+      usuario?.role === Roles.FIELD_TEAM
+        ? await this.workOrderNotificationScopeService.buscarIdsOsVisiveisParaUsuario(
+            usuario,
+          )
+        : null;
 
     // Construir where clause base
     const baseWhere: any = {
@@ -105,6 +129,11 @@ export class NotificationService {
         },
       },
       ...(filters.entityType && { entityType: filters.entityType }),
+      ...(escopoOs !== null &&
+        this.workOrderNotificationScopeService.construirWhereNotificacoesOsFieldTeam(
+          usuario!,
+          escopoOs,
+        )),
     };
 
     // Adicionar busca por termo se fornecido
@@ -121,10 +150,10 @@ export class NotificationService {
       };
     }
 
-    // Query options - take é opcional (undefined = sem limite)
     const queryOptions: any = {
       where,
       skip,
+      take: limit,
       orderBy: { createdAt: 'desc' },
       include: {
         recipients: {
@@ -133,22 +162,19 @@ export class NotificationService {
         },
       },
     };
-    
-    // Só adicionar take se tiver limite
-    if (limit) {
-      queryOptions.take = limit;
-    }
 
     const [notifications, total] = await Promise.all([
-      this.prisma.notification.findMany(queryOptions) as unknown as Promise<Array<{
-        id: string;
-        title: string;
-        message: string;
-        entityType: string | null;
-        entityId: string | null;
-        createdAt: Date;
-        recipients: { isRead: boolean }[];
-      }>>,
+      this.prisma.notification.findMany(queryOptions) as unknown as Promise<
+        Array<{
+          id: string;
+          title: string;
+          message: string;
+          entityType: string | null;
+          entityId: string | null;
+          createdAt: Date;
+          recipients: { isRead: boolean }[];
+        }>
+      >,
       this.prisma.notification.count({ where }),
     ]);
 
@@ -169,19 +195,41 @@ export class NotificationService {
   /**
    * Contar notificações não lidas (das últimas 200)
    */
-  async contarNaoLidas(userId: string): Promise<number> {
+  async contarNaoLidas(
+    userId: string,
+    usuario?: Pick<User, 'id' | 'role' | 'regionalId' | 'companyId'>,
+  ): Promise<number> {
     const MAX_LIMIT = 200;
-    
+
+    const escopoOs =
+      usuario?.role === Roles.FIELD_TEAM
+        ? await this.workOrderNotificationScopeService.buscarIdsOsVisiveisParaUsuario(
+            usuario,
+          )
+        : null;
+
+    const filtroOs =
+      escopoOs !== null
+        ? this.workOrderNotificationScopeService.construirWhereNotificacoesOsFieldTeam(
+            usuario!,
+            escopoOs,
+          )
+        : {};
+
     // Buscar as últimas 200 notificações do usuário
-    const ultimasNotificacoes = await this.prisma.notificationRecipient.findMany({
-      where: { userId },
-      orderBy: { notification: { createdAt: 'desc' } },
-      take: MAX_LIMIT,
-      select: { isRead: true },
-    });
+    const ultimasNotificacoes =
+      await this.prisma.notificationRecipient.findMany({
+        where: {
+          userId,
+          notification: filtroOs,
+        },
+        orderBy: { notification: { createdAt: 'desc' } },
+        take: MAX_LIMIT,
+        select: { isRead: true },
+      });
 
     // Contar quantas não foram lidas
-    return ultimasNotificacoes.filter(n => !n.isRead).length;
+    return ultimasNotificacoes.filter((n) => !n.isRead).length;
   }
 
   /**
@@ -189,15 +237,18 @@ export class NotificationService {
    */
   async marcarComoLida(notificationId: string, userId: string): Promise<void> {
     // Verificar se a notificação pertence ao usuário
-    const notificationRecipient = await this.prisma.notificationRecipient.findFirst({
-      where: {
-        notificationId,
-        userId,
-      },
-    });
+    const notificationRecipient =
+      await this.prisma.notificationRecipient.findFirst({
+        where: {
+          notificationId,
+          userId,
+        },
+      });
 
     if (!notificationRecipient) {
-      throw new NotFoundException('Notificação não encontrada ou não pertence ao usuário');
+      throw new NotFoundException(
+        'Notificação não encontrada ou não pertence ao usuário',
+      );
     }
 
     await this.prisma.notificationRecipient.updateMany({
@@ -231,17 +282,23 @@ export class NotificationService {
   /**
    * Deletar notificação (apenas para o usuário específico)
    */
-  async deletarNotificacao(notificationId: string, userId: string): Promise<void> {
+  async deletarNotificacao(
+    notificationId: string,
+    userId: string,
+  ): Promise<void> {
     // Verificar se a notificação pertence ao usuário
-    const notificationRecipient = await this.prisma.notificationRecipient.findFirst({
-      where: {
-        notificationId,
-        userId,
-      },
-    });
+    const notificationRecipient =
+      await this.prisma.notificationRecipient.findFirst({
+        where: {
+          notificationId,
+          userId,
+        },
+      });
 
     if (!notificationRecipient) {
-      throw new NotFoundException('Notificação não encontrada ou não pertence ao usuário');
+      throw new NotFoundException(
+        'Notificação não encontrada ou não pertence ao usuário',
+      );
     }
 
     // Deletar apenas o registro do usuário específico
@@ -306,43 +363,15 @@ export class NotificationService {
     notification: NotificationResponse,
     targetUserIds: string[],
     companyId?: string,
+    skipEmail?: boolean,
   ): Promise<void> {
     try {
-      // Enviar para usuários específicos (WebSocket - quando app está aberto)
-      await this.notificationGateway.enviarParaUsuarios(
-        targetUserIds,
+      await this.notificationChannelDeliveryService.entregar(
         notification,
-      );
-
-      // Enviar para sala da empresa (se existir)
-      if (companyId) {
-        await this.notificationGateway.enviarParaSala(
-          `company_${companyId}`,
-          notification,
-        );
-      }
-
-      // Enviar push notifications (quando app está fechado)
-      await this.pushNotificationService.sendPushNotificationToUsers(
         targetUserIds,
-        {
-          title: notification.title,
-          body: notification.message,
-          icon: '/assets/icons/icon-192x192.png',
-          badge: '/assets/icons/icon-96x96.png',
-          data: {
-            entityType: notification.entityType,
-            entityId: notification.entityId,
-            notificationId: notification.id,
-            url: '/notifications',
-          },
-        },
+        companyId,
+        skipEmail,
       );
-
-      // Atualizar contadores de não lidas para todos os destinatários
-      for (const userId of targetUserIds) {
-        await this.notificationGateway.atualizarContadorNaoLidas(userId);
-      }
     } catch (error) {
       console.error('Erro ao enviar notificação em tempo real:', error);
     }
@@ -367,5 +396,9 @@ export class NotificationService {
     notification: NotificationResponse,
   ): Promise<void> {
     await this.notificationGateway.enviarParaSala(room, notification);
+  }
+
+  revogarSessaoUsuario(userId: string): boolean {
+    return this.notificationGateway.revogarSessaoUsuario(userId);
   }
 }

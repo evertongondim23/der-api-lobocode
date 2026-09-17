@@ -36,6 +36,11 @@ import {
 } from 'src/shared/casl/decorators/casl.decorator';
 import { CaslInterceptor } from 'src/shared/casl/interceptors/casl.interceptor';
 import { CreateOthersDto } from './dto/create-others.dto';
+import { UserSoftDeleteScope } from './services/user-query.service';
+
+function parseUserSoftDeleteScope(deletedOnly?: string): UserSoftDeleteScope {
+  return deletedOnly === 'true' ? 'deleted' : 'active';
+}
 
 @UseGuards(AuthGuard, RoleGuard)
 @UseInterceptors(TenantInterceptor, CaslInterceptor) // ✅ Adicionado CaslInterceptor
@@ -54,59 +59,109 @@ export class UsersController {
   @Get('all')
   @CaslRead('User')
   @RequiredRoles(Roles.ADMIN)
-  buscarTodosMotoristas() {
-    return this.service.buscarTodos();
+  buscarTodosMotoristas(
+    @Query('page') page: string = '1',
+    @Query('limit') limit: string = '20',
+    @Query('orderBy') orderBy: string = 'name',
+    @Query('orderDirection') orderDirection: 'asc' | 'desc' = 'asc',
+    @Query('deletedOnly') deletedOnly?: string,
+    @Query('q') q?: string,
+    @Query('role') role?: string,
+    @Query('status') status?: string,
+  ) {
+    const scope = parseUserSoftDeleteScope(deletedOnly);
+    return this.service.buscarTodos(
+      Number(page),
+      Number(limit),
+      orderBy,
+      orderDirection,
+      scope,
+      { q, role, status },
+    );
   }
 
   @Get('drivers')
   @CaslRead('User')
-  @RequiredRoles(Roles.ADMIN, Roles.COMERCIAL, Roles.LOGISTICS, Roles.DRIVER)
+  @RequiredRoles(Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C)
   buscarTodosAll() {
     return this.service.buscarTodosMotoristas();
   }
 
   @Get('all-work-order-assignees')
   @CaslRead('User')
-  @RequiredRoles(Roles.ADMIN, Roles.COMERCIAL, Roles.LOGISTICS, Roles.DRIVER)
-  buscarTodosResponsaveisPorOrdensDeServico() {
-    return this.service.buscarTodosResponsaveisPorOrdensDeServico();
+  @RequiredRoles(Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C)
+  buscarTodosResponsaveisPorOrdensDeServico(
+    @Query('locationId') locationId?: string,
+  ) {
+    return this.service.buscarTodosResponsaveisPorOrdensDeServico(locationId);
+  }
+
+  @Get('all-work-order-creators')
+  @CaslRead('User')
+  @RequiredRoles(Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C)
+  buscarTodosCriadoresPorOrdensDeServico() {
+    return this.service.buscarTodosCriadoresPorOrdensDeServico();
   }
 
   @Get()
   @CaslRead('User')
-  @RequiredRoles(Roles.ADMIN, Roles.COMERCIAL, Roles.LOGISTICS)
+  @RequiredRoles(Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C)
   buscarTodos(
     @Query('page') page: string = '1',
     @Query('limit') limit: string = '20',
     @Query('orderBy') orderBy: string = 'name',
     @Query('orderDirection') orderDirection: 'asc' | 'desc' = 'asc',
+    @Query('deletedOnly') deletedOnly?: string,
+    @Query('q') q?: string,
+    @Query('role') role?: string,
+    @Query('status') status?: string,
   ) {
-    return this.service.buscarTodos(Number(page), Number(limit), orderBy, orderDirection);
+    const scope = parseUserSoftDeleteScope(deletedOnly);
+    return this.service.buscarTodos(
+      Number(page),
+      Number(limit),
+      orderBy,
+      orderDirection,
+      scope,
+      { q, role, status },
+    );
   }
 
   @Get('search')
   @CaslRead('User')
-  @RequiredRoles(Roles.ADMIN, Roles.COMERCIAL, Roles.LOGISTICS)
+  @RequiredRoles(Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C)
   buscarUsuarios(
     @Query('q') query: string = '',
     @Query('page') page: string = '1',
     @Query('limit') limit: string = '20',
     @Query('orderBy') orderBy: string = 'name',
     @Query('orderDirection') orderDirection: 'asc' | 'desc' = 'asc',
+    @Query('deletedOnly') deletedOnly?: string,
+    @Query('role') role?: string,
+    @Query('status') status?: string,
   ) {
-    return this.service.buscarUsuarios(query, Number(page), Number(limit), orderBy, orderDirection);
+    const scope = parseUserSoftDeleteScope(deletedOnly);
+    return this.service.buscarUsuarios(
+      query,
+      Number(page),
+      Number(limit),
+      orderBy,
+      orderDirection,
+      scope,
+      { role, status },
+    );
   }
 
   @Get('active-guards-on-shift-post/:postId')
   @CaslRead('User')
-  @RequiredRoles(Roles.ADMIN, Roles.COMERCIAL, Roles.LOGISTICS, Roles.DRIVER)
+  @RequiredRoles(Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C)
   buscarVigilantesAtivosEmTurnoNoPosto(@Param('postId') postId: string) {
     return this.service.buscarVigilantesAtivosEmTurnoNoPosto(postId);
   }
 
   @Get('post/:postId/clients')
   @CaslRead('User')
-  @RequiredRoles(Roles.ADMIN, Roles.COMERCIAL, Roles.LOGISTICS)
+  @RequiredRoles(Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C)
   buscarClientesPorPosto(
     @Param('postId') postId: string,
     @Query('page') page: string = '1',
@@ -125,7 +180,7 @@ export class UsersController {
 
   @Get(':id')
   @CaslRead('User')
-  @RequiredRoles(Roles.ADMIN, Roles.COMERCIAL, Roles.LOGISTICS, Roles.DRIVER, Roles.SYSTEM_ADMIN)
+  @RequiredRoles(Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C, Roles.SYSTEM_ADMIN)
   buscarPorId(@Param('id') id: string) {
     return this.service.buscarPorId(id);
   }
@@ -200,22 +255,30 @@ export class UsersController {
 
   @Patch(':id')
   @CaslUpdate('User')
-  @CaslFields('User', ['name', 'email', 'phone', 'address', 'status', 'profilePicture'])
-  @RequiredRoles(Roles.ADMIN, Roles.COMERCIAL, Roles.LOGISTICS)
+  @CaslFields('User', [
+    'name',
+    'email',
+    'login',
+    'phone',
+    'address',
+    'status',
+    'profilePicture',
+  ])
+  @RequiredRoles(Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C)
   atualizar(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
     return this.service.atualizar(id, updateUserDto);
   }
 
   @Delete(':id')
   @CaslDelete('User')
-  @RequiredRoles(Roles.ADMIN, Roles.COMERCIAL, Roles.LOGISTICS)
+  @RequiredRoles(Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C)
   desativar(@Param('id') id: string) {
     return this.service.desativar(id);
   }
 
   @Post(':id/restore')
   @CaslUpdate('User')
-  @RequiredRoles(Roles.ADMIN, Roles.COMERCIAL, Roles.LOGISTICS)
+  @RequiredRoles(Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C)
   reativar(@Param('id') id: string) {
     return this.service.reativar(id);
   }

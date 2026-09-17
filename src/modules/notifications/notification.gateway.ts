@@ -18,6 +18,8 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { NotificationService } from './shared/notification.service';
 import { AuthGuard } from '../../shared/auth/guards/auth.guard';
+import { PrismaService } from '../../shared/prisma/prisma.service';
+import { UserStatus } from '@prisma/client';
 
 // ============================================================================
 // 🔔 GATEWAY DE NOTIFICAÇÕES EM TEMPO REAL
@@ -33,8 +35,17 @@ import { AuthGuard } from '../../shared/auth/guards/auth.guard';
   cors: {
     origin: [
       'https://api.departamento-estadual-rodovias.com.br',
+      'https://api.departamento-estadual-rodovias.com',
+      'https://der-api.lobocode.com.br',
+      'https://der-app.lobocode.com.br',
       'http://31.97.166.94', // Nginx proxy
+      'https://31.97.166.94',
       'http://localhost:4200',
+      'http://localhost:5174',
+      'http://localhost:3001',
+      'http://localhost:3002',
+      'http://localhost:3111',
+      'http://127.0.0.1:3111',
       'http://localhost:42100', // departamento-estadual-rodovias: bloco 42xxx
     ],
     credentials: true,
@@ -53,6 +64,7 @@ export class NotificationGateway
     private readonly jwtService: JwtService,
     @Inject(forwardRef(() => NotificationService))
     private readonly notificationService: NotificationService,
+    private readonly prismaService: PrismaService,
   ) {}
 
   // ============================================================================
@@ -93,6 +105,23 @@ export class NotificationGateway
         return;
       }
 
+      const user = await this.prismaService.user.findUnique({
+        where: { id: userId },
+        select: { status: true, deletedAt: true },
+      });
+
+      if (
+        !user ||
+        user.status !== UserStatus.ACTIVE ||
+        user.deletedAt !== null
+      ) {
+        this.logger.warn(
+          `Conexão rejeitada: Usuário inativo ou removido - ${userId}`,
+        );
+        client.disconnect();
+        return;
+      }
+
       // Armazenar conexão do usuário
       this.connectedUsers.set(userId, client.id);
       client.data.userId = userId;
@@ -103,7 +132,7 @@ export class NotificationGateway
       await this.enviarNotificacoesNaoLidas(client, userId);
     } catch (error) {
       this.logger.error(
-        `Erro na conexão: ${error.message} - Socket: ${client.id}`,
+        `Erro na conexão: ${error instanceof Error ? error.message : 'Erro desconhecido'} - Socket: ${client.id}`,
       );
       client.disconnect();
     }
@@ -190,7 +219,7 @@ export class NotificationGateway
       });
     } catch (error) {
       this.logger.error(
-        `Erro ao marcar notificação como lida: ${error.message}`,
+        `Erro ao marcar notificação como lida: ${error instanceof Error ? error.message : 'Erro desconhecido'}`,
       );
       client.emit('error', { message: 'Erro ao marcar notificação como lida' });
     }
@@ -199,6 +228,40 @@ export class NotificationGateway
   // ============================================================================
   // 📤 MÉTODOS PÚBLICOS PARA ENVIO DE NOTIFICAÇÕES
   // ============================================================================
+
+  /**
+   * Revoga a sessão de um usuário conectado via WebSocket
+   */
+  revogarSessaoUsuario(userId: string, reason = 'USER_DISABLED'): boolean {
+    const socketId = this.connectedUsers.get(userId);
+
+    if (!socketId) {
+      this.logger.log(
+        `Usuário ${userId} não está conectado — revogação via WebSocket ignorada`,
+      );
+      return false;
+    }
+
+    if (!this.server) {
+      this.logger.warn(
+        `WebSocket indisponível — revogação ignorada para usuário ${userId}`,
+      );
+      this.connectedUsers.delete(userId);
+      return false;
+    }
+
+    this.server.to(socketId).emit('session_revoked', {
+      reason,
+      message: 'Sua sessão foi encerrada. Faça login novamente.',
+    });
+
+    this.server.in(socketId).disconnectSockets(true);
+
+    this.connectedUsers.delete(userId);
+    this.logger.log(`Sessão revogada via WebSocket para usuário: ${userId}`);
+
+    return true;
+  }
 
   /**
    * Enviar notificação para usuário específico
@@ -303,7 +366,7 @@ export class NotificationGateway
       );
     } catch (error) {
       this.logger.error(
-        `Erro ao enviar contador de não lidas: ${error.message}`,
+        `Erro ao enviar contador de não lidas: ${error instanceof Error ? error.message : 'Erro desconhecido'}`,
       );
     }
   }

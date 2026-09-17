@@ -19,7 +19,7 @@ export class LoginService {
     private readonly refreshTokenService: RefreshTokenService,
     private readonly auditService: AuditService,
     private readonly securityService: SecurityService,
-    private readonly authValidator: AuthValidator
+    private readonly authValidator: AuthValidator,
   ) {}
 
   /**
@@ -46,18 +46,12 @@ export class LoginService {
         }
       }
 
-      // Gerar abilities do usuário
-      const ability = this.abilityService.createForUser(user);
-
       // Criar payload do token
       const payload: ITokenPayload = {
         name: user.name,
         email: user.email,
-        rg: user.rg || '', // TODO: temporariamente, para o frontend
         role: user.role,
         sub: user.id,
-        userPermissions: user.permissions.map((permission) => permission.permissionType),
-        permissions: packRules(ability.rules),
       };
 
       // Gerar access token
@@ -72,7 +66,6 @@ export class LoginService {
         await this.auditService.logLoginSuccess(user.id, request, {
           role: user.role,
           companyId: user.companyId,
-          userPermissions: user.permissions.map((permission) => permission.permissionType),
         });
       }
 
@@ -100,4 +93,4 @@ export class LoginService {
       throw error;
     }
   }
-} 
+}

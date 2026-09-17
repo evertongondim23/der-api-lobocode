@@ -18,22 +18,38 @@ export class UserFactory {
   }
 
   private criarUsuarioBase(dto: any, role: Roles): Prisma.UserCreateInput {
+    const rolesSemRegional: Roles[] = [
+      Roles.SYSTEM_ADMIN,
+      Roles.ADMIN,
+      Roles.C2C,
+    ];
+    const regionalId =
+      !rolesSemRegional.includes(role) &&
+      typeof dto.regionalId === 'string' &&
+      dto.regionalId.trim()
+        ? dto.regionalId.trim()
+        : undefined;
+    const userFunction =
+      typeof dto.function === 'string' && dto.function.trim()
+        ? dto.function.trim()
+        : undefined;
+
     return {
       name: dto.name,
       login: dto.login.trim().toLowerCase(),
       email: dto.email.trim().toLowerCase(),
-      registration: dto?.registration,
-      cpf: dto?.cpf,
-      rg: dto?.rg,
       phone: dto?.phone,
-      address: dto?.address,
+      function: userFunction,
       profilePicture: dto?.profilePicture,
       status: dto?.status,
       password: this.criptografarPassword(dto.password),
       role: role,
-      company: dto.companyId ? {
-        connect: { id: dto.companyId },
-      } : undefined,
+      company: dto.companyId
+        ? {
+            connect: { id: dto.companyId },
+          }
+        : undefined,
+      regional: regionalId ? { connect: { id: regionalId } } : undefined,
     };
   }
 
@@ -50,11 +66,11 @@ export class UserFactory {
   }
 
   criarSupervisor(dto: CreateSupervisorDto): Prisma.UserCreateInput {
-    return this.criarUsuarioBase(dto, Roles.LOGISTICS);
+    return this.criarUsuarioBase(dto, Roles.C2C);
   }
 
   criarGuard(dto: CreateGuardDto): Prisma.UserCreateInput {
-    return this.criarUsuarioBase(dto, Roles.DRIVER);
+    return this.criarUsuarioBase(dto, Roles.FIELD_TEAM);
   }
 
   criarHR(dto: CreateHRDto): Prisma.UserCreateInput {
@@ -62,10 +78,10 @@ export class UserFactory {
   }
 
   criarPostSupervisor(dto: CreatePostSupervisorDto): Prisma.UserCreateInput {
-    return this.criarUsuarioBase(dto, Roles.LOGISTICS);
+    return this.criarUsuarioBase(dto, Roles.C2C);
   }
 
   criarPostResident(dto: CreatePostResidentDto): Prisma.UserCreateInput {
-    return this.criarUsuarioBase(dto, Roles.LOGISTICS);
+    return this.criarUsuarioBase(dto, Roles.C2C);
   }
 }

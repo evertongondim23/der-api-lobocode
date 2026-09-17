@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Scope, Inject, Optional } from '@nestjs/common';
+import { REQUEST } from '@nestjs/core';
+import { Request } from 'express';
 import { CaslAbilityService } from '../../casl/casl-ability/casl-ability.service';
 import { TenantService } from '../../tenant/tenant.service';
 import { accessibleBy } from '@casl/prisma';
@@ -6,6 +8,10 @@ import { CrudAction } from '../../common/types';
 import { EntityNameCasl } from '../types';
 import { ForbiddenError } from '../../common/errors';
 import { ERROR_MESSAGES } from 'src/shared/common/messages';
+import {
+  construirClausulaAndEscopoRegional,
+  deveIgnorarEscopoRegionalNaLeituraDaEntidade,
+} from '../../regional-scope/regional-scope.helper';
 
 /** Entidades que não possuem companyId no schema (ex.: sub-módulos de Employee). */
 const ENTITIES_WITHOUT_COMPANY: EntityNameCasl[] = [];
@@ -25,11 +31,12 @@ function stripCompanyIdFromWhere(where: any): void {
   }
 }
 
-@Injectable()
+@Injectable({ scope: Scope.REQUEST })
 export class UniversalQueryService {
   constructor(
     private abilityService: CaslAbilityService,
     private tenantService: TenantService,
+    @Optional() @Inject(REQUEST) private readonly request?: Request,
   ) {}
 
   // ============================================================================
@@ -79,10 +86,7 @@ export class UniversalQueryService {
   /**
    * Lista de entidades que NÃO têm soft delete (deletedAt)
    */
-  private readonly entitiesWithoutSoftDelete: EntityNameCasl[] = [
-    'PanicEvent',
-    'Stock',
-  ];
+  private readonly entitiesWithoutSoftDelete: EntityNameCasl[] = [];
 
   private construirWhereClauseBase(
     entityName: EntityNameCasl,
@@ -90,7 +94,7 @@ export class UniversalQueryService {
     additionalWhere: any = {},
   ): any {
     const ability = this.abilityService.ability;
-    
+
     const tenant = this.tenantService.getTenant();
 
     try {
@@ -98,6 +102,27 @@ export class UniversalQueryService {
         ...additionalWhere,
         AND: [accessibleBy(ability, action)[entityName]],
       };
+
+      const usuario = this.abilityService.obterUsuarioAtivo();
+      if (usuario) {
+        const ignorarEscopoRegional =
+          action === 'read' &&
+          deveIgnorarEscopoRegionalNaLeituraDaEntidade(
+            entityName,
+            usuario,
+            this.request as Record<string, unknown> | undefined,
+          );
+
+        if (!ignorarEscopoRegional) {
+          const escopoRegional = construirClausulaAndEscopoRegional(
+            entityName,
+            usuario,
+          );
+          if (escopoRegional) {
+            whereClause.AND.push(escopoRegional);
+          }
+        }
+      }
 
       // Só adiciona deletedAt se a entidade tiver soft delete
       if (!this.entitiesWithoutSoftDelete.includes(entityName)) {
@@ -116,8 +141,9 @@ export class UniversalQueryService {
 
       return whereClause;
     } catch (error) {
+      const err = error as { name?: string };
       // Capturar ForbiddenError do CASL e relançar como erro mais específico
-      if (error.name === 'ForbiddenError') {
+      if (err.name === 'ForbiddenError') {
         throw new ForbiddenError(
           ERROR_MESSAGES.AUTHORIZATION.RESOURCE_ACCESS_DENIED,
         );

@@ -7,23 +7,16 @@ import { NotificationController } from './notification.controller';
 import { NotificationHelper } from './notification.helper';
 import { NotificationGateway } from './notification.gateway';
 import { NotificationRecipientsService } from './shared/notification.recipients';
-
-// Import helpers específicos
-import { SupplyNotificationHelper, SupplyContextBuilder } from './entities/supply';
-import { ShiftNotificationHelper, ShiftContextBuilder } from './entities/shift';
-import { OccurrenceNotificationHelper, OccurrenceContextBuilder } from './entities/occurrence';
-import { VehicleChecklistNotificationHelper, VehicleChecklistContextBuilder } from './entities/vehicle-checklist';
-import { UserNotificationHelper, UserContextBuilder } from './entities/user';
-import { DoormanChecklistNotificationHelper, DoormanChecklistContextBuilder } from './entities/doorman-checklist';
-import { ArmamentChecklistNotificationHelper, ArmamentChecklistContextBuilder } from './entities/armament-checklist';
-import { MotorcycleChecklistNotificationHelper, MotorcycleChecklistContextBuilder } from './entities/motorcycle-checklist';
-import { MotorizedServiceNotificationHelper, MotorizedServiceContextBuilder } from './entities/motorized-service';
-import { OccurrenceDispatchNotificationHelper, OccurrenceDispatchContextBuilder } from './entities/occurrence-dispatch';
-import { PatrolNotificationHelper, PatrolContextBuilder } from './entities/patrol';
+import { ActivityNotificationPreferencesService } from './shared/activity-notification-preferences.service';
+import { WorkOrderActivityNotificationService } from './shared/work-order-activity-notification.service';
+import { PlanningActivityNotificationService } from './shared/planning-activity-notification.service';
+import { QueueActivityNotificationService } from './shared/queue-activity-notification.service';
+import { NotificationChannelDeliveryService } from './shared/notification-channel-delivery.service';
+import { WorkOrderNotificationScopeService } from '../../shared/regional-scope/work-order-notification-scope.service';
 
 /**
  * 🔔 MÓDULO GLOBAL DE NOTIFICAÇÕES
- * 
+ *
  * Módulo global que fornece funcionalidades de notificação para todo o sistema.
  * Inclui:
  * - NotificationService: Lógica principal de notificações
@@ -46,29 +39,12 @@ import { PatrolNotificationHelper, PatrolContextBuilder } from './entities/patro
     NotificationHelper,
     NotificationGateway,
     NotificationRecipientsService,
-    // Helpers específicos
-    SupplyNotificationHelper,
-    SupplyContextBuilder,
-    ShiftNotificationHelper,
-    ShiftContextBuilder,
-    OccurrenceNotificationHelper,
-    OccurrenceContextBuilder,
-    VehicleChecklistNotificationHelper,
-    VehicleChecklistContextBuilder,
-    UserNotificationHelper,
-    UserContextBuilder,
-    DoormanChecklistNotificationHelper,
-    DoormanChecklistContextBuilder,
-    ArmamentChecklistNotificationHelper,
-    ArmamentChecklistContextBuilder,
-    MotorcycleChecklistNotificationHelper,
-    MotorcycleChecklistContextBuilder,
-    MotorizedServiceNotificationHelper,
-    MotorizedServiceContextBuilder,
-    OccurrenceDispatchNotificationHelper,
-    OccurrenceDispatchContextBuilder,
-    PatrolNotificationHelper,
-    PatrolContextBuilder,
+    ActivityNotificationPreferencesService,
+    WorkOrderActivityNotificationService,
+    PlanningActivityNotificationService,
+    QueueActivityNotificationService,
+    NotificationChannelDeliveryService,
+    WorkOrderNotificationScopeService,
   ],
   exports: [
     NotificationService,
@@ -76,29 +52,12 @@ import { PatrolNotificationHelper, PatrolContextBuilder } from './entities/patro
     NotificationHelper,
     NotificationGateway,
     NotificationRecipientsService,
-    // Helpers específicos
-    SupplyNotificationHelper,
-    SupplyContextBuilder,
-    ShiftNotificationHelper,
-    ShiftContextBuilder,
-    OccurrenceNotificationHelper,
-    OccurrenceContextBuilder,
-    VehicleChecklistNotificationHelper,
-    VehicleChecklistContextBuilder,
-    UserNotificationHelper,
-    UserContextBuilder,
-    DoormanChecklistNotificationHelper,
-    DoormanChecklistContextBuilder,
-    ArmamentChecklistNotificationHelper,
-    ArmamentChecklistContextBuilder,
-    MotorcycleChecklistNotificationHelper,
-    MotorcycleChecklistContextBuilder,
-    MotorizedServiceNotificationHelper,
-    MotorizedServiceContextBuilder,
-    OccurrenceDispatchNotificationHelper,
-    OccurrenceDispatchContextBuilder,
-    PatrolNotificationHelper,
-    PatrolContextBuilder,
+    ActivityNotificationPreferencesService,
+    WorkOrderActivityNotificationService,
+    PlanningActivityNotificationService,
+    QueueActivityNotificationService,
+    NotificationChannelDeliveryService,
+    WorkOrderNotificationScopeService,
   ],
 })
 export class NotificationModule {}

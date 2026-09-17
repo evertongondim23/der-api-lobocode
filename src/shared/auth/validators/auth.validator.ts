@@ -26,9 +26,6 @@ export class AuthValidator {
           { login: login.trim().toLowerCase() },
         ],
       },
-      include: {
-        permissions: true,
-      },
     });
 
     if (!user) {
@@ -37,10 +34,9 @@ export class AuthValidator {
       );
     }
 
-    // Verifica se o usuário está ativo
-    if (user.status !== 'ACTIVE') {
+    if (user.status !== 'ACTIVE' || user.deletedAt !== null) {
       throw new UnauthorizedError(
-        this.messagesService.getErrorMessage('RESOURCE', 'INACTIVE'),
+        this.messagesService.getErrorMessage('AUTH', 'INVALID_CREDENTIALS'),
       );
     }
 
@@ -69,10 +65,12 @@ export class AuthValidator {
       select: {
         id: true,
         email: true,
+        login: true,
         name: true,
+        phone: true,
         status: true,
         role: true,
-        permissions: true,
+        deletedAt: true,
       },
     });
 
@@ -82,32 +80,9 @@ export class AuthValidator {
       );
     }
 
-    if (user.status !== 'ACTIVE') {
+    if (user.status !== 'ACTIVE' || user.deletedAt !== null) {
       throw new UnauthorizedError(
-        this.messagesService.getErrorMessage('RESOURCE', 'INACTIVE'),
-      );
-    }
-
-    return user;
-  }
-
-  /**
-   * Valida se o email existe e está ativo para reset de senha
-   */
-  async validateEmailForReset(email: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { email },
-      select: { id: true, email: true, name: true, status: true },
-    });
-
-    if (!user) {
-      // Por segurança, não revelamos se o email existe ou não
-      return null;
-    }
-
-    if (user.status !== 'ACTIVE') {
-      throw new BadRequestException(
-        this.messagesService.getErrorMessage('RESOURCE', 'INACTIVE'),
+        this.messagesService.getErrorMessage('AUTH', 'INVALID_CREDENTIALS'),
       );
     }
 
